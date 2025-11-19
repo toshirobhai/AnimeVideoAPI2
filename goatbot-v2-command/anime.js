@@ -2,26 +2,25 @@ const axios = require('axios');
 
 module.exports = {
   config: {
-    name: "anime",
+    name: "ae",
+    aliases: ["anime", "animeedit"],
     version: "1.0",
     author: "Your Name",
     countDown: 5,
     role: 0,
-    description: "Get random anime edit videos with advanced filtering",
+    description: "Get random anime edit videos",
     category: "media",
     guide: {
-      en: "{pn} - Get 1 random anime video\n"
-        + "{pn} <count> - Get multiple random videos\n"
-        + "{pn} -tag <tag> - Filter by tag (e.g., gojo, aot, sad)\n"
-        + "{pn} -keyword <text> - Search by title\n"
-        + "{pn} -min <seconds> - Min duration\n"
-        + "{pn} -max <seconds> - Max duration\n"
-        + "{pn} -sort <type> - Sort by: random, title, duration\n\n"
+      en: "{pn} - Random anime edit\n"
+        + "{pn} <tag> - Anime edit by tag (e.g., gojo, aot, sad)\n"
+        + "{pn} <tag> <count> - Multiple edits by tag\n"
+        + "{pn} <count> - Multiple random edits\n\n"
         + "Examples:\n"
-        + "{pn} 3 - Get 3 random videos\n"
-        + "{pn} -tag gojo - Get Gojo videos\n"
-        + "{pn} -tag sad -keyword naruto - Sad Naruto videos\n"
-        + "{pn} 5 -sort duration - 5 videos sorted by duration"
+        + "{pn} - 1 random edit\n"
+        + "{pn} gojo - 1 Gojo edit\n"
+        + "{pn} gojo 3 - 3 Gojo edits\n"
+        + "{pn} sad 5 - 5 sad edits\n"
+        + "{pn} 10 - 10 random edits"
     }
   },
 
@@ -30,75 +29,38 @@ module.exports = {
       // API endpoint - change this to your deployed URL
       const API_BASE = process.env.ANIME_API_URL || 'http://localhost:5000';
       
-      // Parse arguments
-      let count = 1;
       let tag = null;
-      let keyword = null;
-      let minDuration = null;
-      let maxDuration = null;
-      let sort = 'random';
+      let count = 1;
 
-      // Check if first argument is a number (count)
-      if (args.length > 0 && !isNaN(args[0]) && !args[0].startsWith('-')) {
-        count = parseInt(args[0]);
-        args.shift(); // Remove count from args
-      }
-
-      // Parse flags
-      for (let i = 0; i < args.length; i++) {
-        switch (args[i].toLowerCase()) {
-          case '-tag':
-          case '--tag':
-            if (i + 1 < args.length) {
-              tag = args[i + 1];
-              i++;
-            }
-            break;
-          case '-keyword':
-          case '--keyword':
-          case '-search':
-            if (i + 1 < args.length) {
-              keyword = args[i + 1];
-              i++;
-            }
-            break;
-          case '-min':
-          case '--min':
-          case '-minduration':
-            if (i + 1 < args.length) {
-              minDuration = parseInt(args[i + 1]);
-              i++;
-            }
-            break;
-          case '-max':
-          case '--max':
-          case '-maxduration':
-            if (i + 1 < args.length) {
-              maxDuration = parseInt(args[i + 1]);
-              i++;
-            }
-            break;
-          case '-sort':
-          case '--sort':
-            if (i + 1 < args.length) {
-              sort = args[i + 1];
-              i++;
-            }
-            break;
+      // Parse arguments
+      if (args.length === 0) {
+        // !ae → 1 random video
+        count = 1;
+      } else if (args.length === 1) {
+        if (!isNaN(args[0])) {
+          // !ae 5 → 5 random videos
+          count = parseInt(args[0]);
+        } else {
+          // !ae gojo → 1 gojo video
+          tag = args[0];
+          count = 1;
         }
+      } else if (args.length >= 2) {
+        // !ae gojo 3 → 3 gojo videos
+        tag = args[0];
+        count = parseInt(args[1]) || 1;
       }
 
       // Build query parameters
       const params = new URLSearchParams();
-      if (count) params.append('count', count);
-      if (tag) params.append('tag', tag);
-      if (keyword) params.append('keyword', keyword);
-      if (minDuration) params.append('minDuration', minDuration);
-      if (maxDuration) params.append('maxDuration', maxDuration);
-      if (sort) params.append('sort', sort);
+      params.append('count', count);
+      params.append('sort', 'random');
+      if (tag) {
+        params.append('tag', tag);
+      }
 
       // Send loading message
-      const loadingMsg = await message.reply("🔍 Searching for anime videos...");
+      const loadingMsg = await message.reply("🔍 Searching for anime edits...");
 
       // Make API request
       const response = await axios.get(`${API_BASE}/api/anime?${params.toString()}`);
@@ -106,34 +68,23 @@ module.exports = {
 
       // Check if successful
       if (!data.success || data.results.length === 0) {
-        return message.reply("❌ No videos found with the specified filters. Try different search criteria!");
+        return message.reply(`❌ No anime edits found${tag ? ` with tag "${tag}"` : ''}. Try a different tag!`);
       }
 
       // Format response message
-      let replyMsg = `🎬 Found ${data.total} anime video${data.total > 1 ? 's' : ''}!\n\n`;
+      let replyMsg = `🎬 ${data.total} Anime Edit${data.total > 1 ? 's' : ''}${tag ? ` (${tag})` : ''}\n\n`;
 
       data.results.forEach((video, index) => {
         replyMsg += `${index + 1}. ${video.title}\n`;
-        replyMsg += `   ⏱️ Duration: ${video.duration}s\n`;
-        replyMsg += `   🏷️ Tags: ${video.tags.join(', ')}\n`;
-        replyMsg += `   🔗 ${video.url}\n`;
-        replyMsg += `   🖼️ Thumbnail: ${video.thumbnail}\n\n`;
+        replyMsg += `   ⏱️ ${video.duration}s | 🏷️ ${video.tags.join(', ')}\n`;
+        replyMsg += `   🔗 ${video.url}\n\n`;
       });
-
-      // Add filter info if any were used
-      if (tag || keyword || minDuration || maxDuration) {
-        replyMsg += `\n📋 Filters used:\n`;
-        if (tag) replyMsg += `• Tag: ${tag}\n`;
-        if (keyword) replyMsg += `• Keyword: ${keyword}\n`;
-        if (minDuration) replyMsg += `• Min duration: ${minDuration}s\n`;
-        if (maxDuration) replyMsg += `• Max duration: ${maxDuration}s\n`;
-      }
 
       // Send results
       await message.reply(replyMsg);
 
     } catch (error) {
-      console.error('Anime command error:', error);
+      console.error('Anime edit command error:', error);
       
       if (error.response) {
         return message.reply(`❌ API Error: ${error.response.data.message || 'Failed to fetch videos'}`);
